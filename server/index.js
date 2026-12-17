@@ -4,29 +4,29 @@ import pg from 'pg';
 
 const { Pool } = pg;
 const app = express();
-const PORT = 3001;
+const PORT = process.env.PORT || 3001;
 
 app.use(cors());
 app.use(express.json());
 
-// Conexão com o PostgreSQL
+// Conexão com o PostgreSQL via variáveis de ambiente
 const pool = new Pool({
-  user: 'postgres',
-  host: 'localhost',
-  database: 'imuniza_recife',
-  password: 'suasenha', // Coloque a senha do seu PostgreSQL local
-  port: 5432,
+  user: process.env.DB_USER || 'postgres',
+  host: process.env.DB_HOST || 'localhost',
+  database: process.env.DB_NAME || 'imuniza_recife',
+  password: process.env.DB_PASSWORD || '',
+  port: Number(process.env.DB_PORT) || 5432,
 });
 
 // Rota 1: Consulta de estoque para as unidades de saúde
 app.get('/api/estoque', async (req, res) => {
   try {
     const result = await pool.query(`
-      SELECT 
-        eu.id, 
-        us.nome AS posto, 
-        us.bairro AS local, 
-        i.nome_vacina AS vacina, 
+      SELECT
+        eu.id,
+        us.nome AS posto,
+        us.bairro AS local,
+        i.nome_vacina AS vacina,
         eu.quantidade_disponivel AS doses
       FROM estoque_unidades eu
       JOIN unidades_saude us ON eu.unidade_id = us.id
@@ -57,14 +57,17 @@ app.post('/api/aplicacoes', async (req, res) => {
     const { id, unidade_id, imunizante_id } = agendamento.rows[0];
 
     // Busca o lote com menor prazo de validade (FEFO)
-    const lote = await pool.query(`
-      SELECT eu.lote_id, eu.quantidade_disponivel 
+    const lote = await pool.query(
+      `
+      SELECT eu.lote_id, eu.quantidade_disponivel
       FROM estoque_unidades eu
       JOIN lotes l ON eu.lote_id = l.id
       WHERE eu.unidade_id = $1 AND l.imunizante_id = $2 AND eu.quantidade_disponivel > 0
       ORDER BY l.data_validade ASC
       LIMIT 1
-    `, [unidade_id, imunizante_id]);
+    `,
+      [unidade_id, imunizante_id]
+    );
 
     if (lote.rows.length === 0) {
       return res.status(400).json({ error: 'Sem estoque disponível para esta vacina.' });
